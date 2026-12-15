@@ -8,4 +8,4 @@ Recovered UAB academic coursework, including supplied scaffolding. Individual co
 
 Portfolio maintainer: Wenyu Dong
 
-Publication note: Academic portfolio material; preserve original attribution and course provenance. Confirm redistribution permission and review personal data before public release.
+Publication note: Academic portfolio material; preserve original attribution and course provenance. 
