@@ -150,6 +150,28 @@ def breadth_first_search(origin_id, destination_id, map):
     return None
 
 
+def _edge_cost(path, map, type_preference):
+    """Return the cost of the last hop of path for the chosen preference."""
+    previous_id = path.penultimate
+    current_id = path.last
+    travel_time = map.connections[previous_id][current_id]
+    previous_line = map.stations[previous_id]['line']
+    current_line = map.stations[current_id]['line']
+    same_line = previous_line == current_line
+
+    if type_preference == 0:
+        return 1
+    if type_preference == 1:
+        return travel_time
+    if type_preference == 2:
+        if not same_line:
+            return 0
+        return travel_time * map.stations[previous_id]['velocity']
+    if type_preference == 3:
+        return 0 if same_line else 1
+    raise ValueError("Unknown type_preference: {}".format(type_preference))
+
+
 def calculate_cost(expand_paths, map, type_preference=0):
     """
          Calculate the cost according to type preference
@@ -165,7 +187,13 @@ def calculate_cost(expand_paths, map, type_preference=0):
             Returns:
                 expand_paths (LIST of Paths): Expanded path with updated cost
     """
-    pass
+    for path in expand_paths:
+        total = 0
+        for index in range(1, len(path.route)):
+            hop = Path(path.route[:index + 1])
+            total += _edge_cost(hop, map, type_preference)
+        path.g = total
+    return expand_paths
 
 
 def insert_cost(expand_paths, list_of_path):
@@ -178,7 +206,11 @@ def insert_cost(expand_paths, list_of_path):
            Returns:
                list_of_path (LIST of Path Class): List of Paths where expanded_path is inserted according to cost
     """
-    pass
+    if list_of_path is None:
+        list_of_path = []
+    combined = list(list_of_path) + list(expand_paths)
+    combined.sort(key=lambda path: path.g)
+    return combined
 
 
 def uniform_cost_search(origin_id, destination_id, map, type_preference=0):
@@ -197,7 +229,18 @@ def uniform_cost_search(origin_id, destination_id, map, type_preference=0):
         Returns:
             list_of_path[0] (Path Class): The route that goes from origin_id to destination_id
     """
-    pass
+    frontier = [Path(origin_id)]
+    if origin_id == destination_id:
+        return frontier[0]
+
+    while frontier:
+        current = frontier[0]
+        if current.last == destination_id:
+            return current
+        expanded = remove_cycles(expand(current, map))
+        expanded = calculate_cost(expanded, map, type_preference)
+        frontier = insert_cost(expanded, frontier[1:])
+    return None
 
 
 def calculate_heuristics(expand_paths, map, destination_id, type_preference=0):
@@ -218,7 +261,30 @@ def calculate_heuristics(expand_paths, map, destination_id, type_preference=0):
         Returns:
             expand_paths (LIST of Path Class): Expanded paths with updated heuristics
     """
-    pass
+    destination = map.stations[destination_id]
+    destination_coord = [destination['x'], destination['y']]
+    max_velocity = max(map.velocity.values()) if map.velocity else 1
+
+    for path in expand_paths:
+        station = map.stations[path.last]
+        station_coord = [station['x'], station['y']]
+        distance = euclidean_dist(station_coord, destination_coord)
+
+        if type_preference == 0:
+            heuristic = 0 if path.last == destination_id else 1
+        elif type_preference == 1:
+            heuristic = distance / max_velocity
+        elif type_preference == 2:
+            heuristic = distance
+        elif type_preference == 3:
+            if path.last == destination_id or station['line'] == destination['line']:
+                heuristic = 0
+            else:
+                heuristic = 1
+        else:
+            raise ValueError("Unknown type_preference: {}".format(type_preference))
+        path.update_h(heuristic)
+    return expand_paths
 
 
 def update_f(expand_paths):
@@ -230,7 +296,9 @@ def update_f(expand_paths):
          Returns:
              expand_paths (LIST of Path Class): Expanded paths with updated costs
     """
-    pass
+    for path in expand_paths:
+        path.update_f()
+    return expand_paths
 
 
 def remove_redundant_paths(expand_paths, list_of_path, visited_stations_cost):
@@ -247,7 +315,22 @@ def remove_redundant_paths(expand_paths, list_of_path, visited_stations_cost):
              list_of_path (LIST of Path Class): list_of_path without redundant paths
              visited_stations_cost (dict): Updated visited stations cost
     """
-    pass
+    visited = dict(visited_stations_cost) if visited_stations_cost is not None else {}
+    new_paths = []
+
+    for path in expand_paths:
+        station_id = path.last
+        if station_id not in visited or path.g < visited[station_id]:
+            visited[station_id] = path.g
+            new_paths.append(path)
+
+    filtered_list = []
+    for path in list_of_path:
+        station_id = path.last
+        if station_id not in visited or path.g <= visited[station_id]:
+            filtered_list.append(path)
+
+    return new_paths, filtered_list, visited
 
 
 def insert_cost_f(expand_paths, list_of_path):
@@ -260,7 +343,11 @@ def insert_cost_f(expand_paths, list_of_path):
            Returns:
                list_of_path (LIST of Path Class): List of Paths where expanded_path is inserted according to f
     """
-    pass
+    if list_of_path is None:
+        list_of_path = []
+    combined = list(list_of_path) + list(expand_paths)
+    combined.sort(key=lambda path: path.f)
+    return combined
 
 
 def coord2station(coord, map):
@@ -299,4 +386,46 @@ def Astar(origin_id, destination_id, map, type_preference=0):
         Returns:
             list_of_path[0] (Path Class): The route that goes from origin_id to destination_id
     """
-    pass
+    origin_path = Path(origin_id)
+    calculate_heuristics([origin_path], map, destination_id, type_preference)
+    update_f([origin_path])
+    frontier = [origin_path]
+    visited_stations_cost = {origin_id: 0}
+
+    while frontier:
+        current = frontier[0]
+        if current.last == destination_id:
+            return current
+        expanded = remove_cycles(expand(current, map))
+        expanded = calculate_cost(expanded, map, type_preference)
+        expanded, remaining, visited_stations_cost = remove_redundant_paths(
+            expanded, frontier[1:], visited_stations_cost
+        )
+        expanded = calculate_heuristics(expanded, map, destination_id, type_preference)
+        expanded = update_f(expanded)
+        frontier = insert_cost_f(expanded, remaining)
+    return None
+
+
+def Astar_multiple_origins(coord, destination_id, map, type_preference=0):
+    """
+     Run A* from every station closest to the given coordinates and keep the
+     lowest-f route.
+     Format of the parameter is:
+        Args:
+            coord (list): Two REAL values with a point in the city
+            destination_id (int): Final station id
+            map (object of Map class): All the map information
+            type_preference: INTEGER Value to indicate the preference selected
+        Returns:
+            optimal_path (Path Class): Best route among the closest origin stations
+    """
+    origin_ids = coord2station(coord, map)
+    best_path = None
+    for origin_id in origin_ids:
+        candidate = Astar(origin_id, destination_id, map, type_preference)
+        if candidate is None:
+            continue
+        if best_path is None or candidate.f < best_path.f:
+            best_path = candidate
+    return best_path
