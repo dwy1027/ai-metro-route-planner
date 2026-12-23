@@ -1,5 +1,5 @@
-__authors__ = 'TO_BE_FILLED'
-__group__ = 'TO_BE_FILLED'
+__authors__ = 'REDACTED'
+__group__ = 'REDACTED'
 
 
 # _________________________________________________________________________________________
